@@ -1,0 +1,170 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Demo restaurant: Bella Napoli
+model Restaurant {
+  id          String    @id @default(uuid())
+  name        String
+  slug        String    @unique
+  deliveryFee Decimal   @default(2.50)
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  categories  Category[]
+}
+
+model Category {
+  id          String     @id @default(uuid())
+  name        String
+  restaurantId String
+  restaurant  Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  products    Product[]
+}
+
+model Product {
+  id           String      @id @default(uuid())
+  name         String
+  description  String?
+  price        Decimal
+  available    Boolean     @default(true)
+  categoryId   String
+  category     Category    @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  sizes        ProductSize[]
+  modifiers    Modifier[]  @relation("ProductModifiers")
+  orderItems   OrderItem[]
+}
+
+model ProductSize {
+  id          String   @id @default(uuid())
+  name        String
+  priceDelta  Decimal  @default(0)
+  productId   String
+  product     Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  orderItems  OrderItem[]
+}
+
+model Modifier {
+  id        String   @id @default(uuid())
+  name      String
+  price     Decimal
+  products  Product[] @relation("ProductModifiers")
+  orderItemModifiers OrderItemModifier[]
+}
+
+model Order {
+  id           String     @id @default(uuid())
+  orderType    String     // "delivery" | "takeaway"
+  status       String     @default("Draft") // Draft | PendingConfirmation | Confirmed | Cancelled
+  subtotal     Decimal    @default(0)
+  deliveryFee  Decimal    @default(0)
+  total        Decimal    @default(0)
+  customerName String?
+  customerPhone String?
+  customerId   String?
+  customer     Customer?  @relation(fields: [customerId], references: [id])
+  deliveryAddress String?
+  createdAt    DateTime   @default(now())
+  items        OrderItem[]
+}
+
+model OrderItem {
+  id          String   @id @default(uuid())
+  orderId     String
+  order       Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId   String
+  product     Product  @relation(fields: [productId], references: [id])
+  quantity    Int      @default(1)
+  sizeId      String?
+  size        ProductSize? @relation(fields: [sizeId], references: [id])
+  modifiers   OrderItemModifier[]
+}
+
+model OrderItemModifier {
+  id          String   @id @default(uuid())
+  orderItemId String
+  orderItem   OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  modifierId  String
+  modifier    Modifier @relation(fields: [modifierId], references: [id])
+}
+
+model Customer {
+  id        String   @id @default(uuid())
+  name      String
+  phone     String   @unique
+  orders    Order[]
+}
+
+// ---------------------------------------------------------------------------
+// Analytics models
+// ---------------------------------------------------------------------------
+
+model ConversationSession {
+  id                    String   @id @default(uuid())
+  sessionId             String   @unique // LiveKit room/session ID
+  language              String   @default("darija") // darija | italian | english | french
+  status                String   @default("active") // active | completed | failed | disconnected
+  startTime             DateTime @default(now())
+  endTime               DateTime?
+  durationMs            Int?
+  customerTurns         Int      @default(0)
+  assistantTurns        Int      @default(0)
+  firstResponseLatencyMs Int?
+  avgResponseLatencyMs   Float?
+  p95ResponseLatencyMs   Float?
+  toolCalls             Int      @default(0)
+  toolErrors            Int      @default(0)
+  geminiErrors          Int      @default(0)
+  orderCreated          Boolean  @default(false)
+  orderConfirmed        Boolean  @default(false)
+  orderCancelled        Boolean  @default(false)
+  orderTotal            Decimal?
+  orderItemsCount       Int      @default(0)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  turns     ConversationTurn[]
+  calls     ToolCall[] @relation("SessionTools")
+
+  @@index([sessionId])
+  @@index([language])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model ConversationTurn {
+  id          String   @id @default(uuid())
+  sessionId   String
+  session     ConversationSession @relation(fields: [sessionId], references: [sessionId], onDelete: Cascade)
+  turnNumber  Int
+  speaker     String // "customer" | "assistant"
+  startTime   DateTime
+  endTime     DateTime?
+  durationMs  Int?
+  textLength  Int? // length of transcript text (not storing full text)
+  createdAt   DateTime @default(now())
+
+  @@index([sessionId])
+  @@index([createdAt])
+}
+
+model ToolCall {
+  id          String   @id @default(uuid())
+  sessionId   String
+  session     ConversationSession @relation("SessionTools", fields: [sessionId], references: [sessionId], onDelete: Cascade)
+  toolName    String
+  startTime   DateTime
+  endTime     DateTime?
+  durationMs  Int?
+  success     Boolean  @default(true)
+  errorMessage String?
+  createdAt   DateTime @default(now())
+
+  @@index([sessionId])
+  @@index([toolName])
+  @@index([createdAt])
+}

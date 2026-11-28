@@ -1,0 +1,26 @@
+# Docker Compose for the Bella Napoli prototype.
+# Only PostgreSQL is provisioned here. The frontend, backend and
+# agent are started locally on your machine.
+#
+#   docker compose up -d
+#
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: bella_napoli_db
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-bella}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-bella_password}
+      POSTGRES_DB: ${POSTGRES_DB:-bella_napoli}
+    ports:
+      - "5433:5432"
+    volumes:
+      - bella_napoli_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-bella} -d ${POSTGRES_DB:-bella_napoli}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  bella_napoli_pgdata:
